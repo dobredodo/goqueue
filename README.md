@@ -67,6 +67,38 @@ func main() {
 
 Use `Close` for normal shutdown. Use `Stop` for shutdown on error, timeout, or signal.
 
+## Lifecycle
+
+```
+              ┌─────┐
+              │ New │
+              └──┬──┘
+                 │ Start(n)
+                 ▼
+         ┌───────────────┐   Add(job)
+         │    Running    │◄───────────┐
+         └───┬────────┬──┘            │
+    Close() │        │ Stop()         │
+   (drain)  │        │ (cancel ctx)   │
+            ▼        ▼                │
+      ┌──────────┐  ┌──────────┐      │
+      │ Draining │  │ Stopping │      │
+      └────┬─────┘  └────┬─────┘      │
+           └──────┬──────┘            │
+                  ▼                   │
+               ┌──────┐  Add → ErrQueueStopped
+               │ Done │─────────────────┘
+               └──────┘  Wait() returns
+```
+
+| Guarantee                                                     | Covered by                      |
+| ------------------------------------------------------------- | ------------------------------- |
+| All queued jobs run before `Wait` returns after `Close`       | `TestQueueRunsAllJobs`          |
+| `Stop` cancels the `context.Context` passed to in-flight jobs | `TestStopCancelsJobContext`     |
+| `Add` after `Stop` or `Close` returns `ErrQueueStopped`       | `TestAddAfterStopReturnsError`  |
+| `Close` is idempotent; double-close does not panic            | `TestDoubleCloseSafe`           |
+| Job returning an `error` does not kill its worker             | `TestJobErrorDoesNotStopWorker` |
+
 ## Logging
 
 Replace the package-level `Log` fields to integrate your own logger:
